@@ -1,0 +1,14 @@
+{
+  "name": "typetastic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "just build",
+    "dev": "just dev",
+    "test": "elm-test && npm run test:browser",
+    "test:browser": "just browser-test",
+    "format": "treefmt",
+    "check": "just check && just browser-test"
+  }
+}

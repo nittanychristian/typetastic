@@ -1,0 +1,6 @@
+elm-stuff/
+node_modules/
+src/elm.js
+result
+.direnv/
+test-results/
