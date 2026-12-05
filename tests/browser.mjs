@@ -206,6 +206,69 @@ try {
     "100%",
   );
 
+  // Reproduce the reported S/L lesson, then play its focused activities.
+  await page.evaluate(() => {
+    const store = JSON.parse(localStorage.getItem("typetastic.v1"));
+    const player = store.profiles.find(
+      (profile) => profile.id === store.active,
+    );
+    player.completed = ["1:6", "2:6"];
+    player.goalWpm = 8;
+    localStorage.setItem("typetastic.v1", JSON.stringify(store));
+  });
+  await page.reload();
+  await page
+    .getByRole("heading", { name: "Find your rhythm", exact: true })
+    .waitFor();
+  prompt = await begin(0);
+  const newKeysStart = prompt.indexOf("s");
+  const practiceStart = prompt.indexOf("sds lkl");
+  assert.ok(newKeysStart > 0 && practiceStart > newKeysStart);
+  assert.equal(
+    prompt
+      .slice(newKeysStart)
+      .split(" ")
+      .some((word) => /^[fj]+$/.test(word)),
+    false,
+  );
+  await page.keyboard.type(prompt.slice(0, newKeysStart), { delay: 2 });
+  await page.getByText("02 / New keys", { exact: true }).waitFor();
+  await page.keyboard.type(prompt.slice(newKeysStart, practiceStart), {
+    delay: 2,
+  });
+  await page.getByText("03 / Practice time", { exact: true }).waitFor();
+  await typePrompt(prompt.slice(practiceStart));
+  await back();
+  const distributions = [];
+  for (const mode of [1, 2, 3, 4, 5, 6]) {
+    prompt = await begin(mode);
+    const words = prompt.split(" ");
+    const focused =
+      words.filter((word) => /[sl]/.test(word)).length / words.length;
+    const s = [...prompt].filter((key) => key === "s").length;
+    const l = [...prompt].filter((key) => key === "l").length;
+    assert.ok(s >= 4 && l >= 4);
+    assert.ok(focused >= (mode === 1 ? 0.5 : 0.75));
+    assert.equal(
+      words.some((word) => /^[fj]+$/.test(word)),
+      false,
+    );
+    distributions.push({ mode, s, l, focusPercent: Math.round(focused * 100) });
+    if (mode === 2)
+      await page.screenshot({
+        path: "test-results/sl-practice.png",
+        fullPage: true,
+      });
+    if (mode === 6) console.log("S/L challenge:", prompt);
+    await typePrompt(prompt);
+    await back();
+  }
+  console.log("S/L distributions:", JSON.stringify(distributions));
+  await page.reload();
+  await page
+    .getByRole("heading", { name: "Pinky power", exact: true })
+    .waitFor();
+
   // A late-curriculum fixture exercises real Shift/symbol keyboard events.
   await page.evaluate(() => {
     const store = JSON.parse(localStorage.getItem("typetastic.v1"));

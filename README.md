@@ -39,6 +39,8 @@ Instruction unlocks the five activities. Completing them unlocks the final chall
 
 Wrong characters count as mistakes and require retrying the expected character. Backspace cannot erase errors. Held-key repeats, shortcuts and paste cannot complete prompts. Escape pauses an attempt; changing tabs or losing focus also pauses. Resume and type the next character to restart the clock. Leaving an attempt discards that attempt.
 
+Practice emphasizes the current level’s new keys: three focused words or key groups for each review group. Early levels use varied combinations of learned keys until enough real words are available. Bubble Pop alternates hands, practicing new keys on each hand that has them and reviewing learned keys on the other.
+
 WPM = correct characters ÷ 5 ÷ active minutes, with a one-second minimum denominator. Accuracy = correct attempts ÷ all printable attempts. Scores are rounded to whole numbers. Default challenge goals are 8 WPM and 85% accuracy. Completed missions stay completed when goals change.
 
 Create local profiles and adjust goals or sound in Settings. Progress stays in this browser/device under `typetastic.v1` in localStorage. Clearing site data removes it. Invalid or unavailable storage falls back to session-only play with a visible status.

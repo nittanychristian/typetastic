@@ -114,106 +114,241 @@ get id =
 
 availableWords : Lesson -> List String
 availableWords lesson =
+    String.words "a as at an am dad add ask sad lad lads salad lass fall all hall had glad glass half has dash ash gag gas hag sass glad jade lake safe sail deal sea feel field feed see seed leaf lid like life hide side slide sled red fire ride rule fur rug use us rush hush sure dish fish free deer tree true try tray day dry sky task stay take tall hay shy they week wood world look owl low row we owe wool oil loop pool pop puppy quiet quest quick quiz queen quack park paper keep zip wax cave vex voice zebra brave brown moon sun map jump name calm fly cat dog bug bed box cup van vet cab jam nap man mom milk bun banana noon Pip Sunny Happy Hello Robot Rainbow Stars Type Learn 0 1 2 3 4 5 6 7 8 9 10 42 99 2026 go. ready! yes? hi, it's 1/2 (go) @home #1 end:"
+        |> List.filter (String.all (\key -> String.contains (String.fromChar key) lesson.keys))
+
+
+type alias PracticePool =
+    { focus : List Char
+    , known : List Char
+    , words : List String
+    }
+
+
+isLeft : Char -> Bool
+isLeft key =
+    String.contains (String.fromChar (Char.toLower key)) "qwertasdfgzxcvb12345!@#"
+
+
+poolFor : Lesson -> (Char -> Bool) -> PracticePool
+poolFor lesson allowed =
+    { focus = String.toList lesson.introduced |> List.filter allowed
+    , known = String.toList lesson.keys |> List.filter (\key -> key /= ' ' && allowed key)
+    , words = availableWords lesson |> List.filter (String.all allowed)
+    }
+
+
+itemAt : Int -> List a -> Maybe a
+itemAt index items =
+    List.drop (modBy (max 1 (List.length items)) index) items |> List.head
+
+
+containsFocus : PracticePool -> String -> Bool
+containsFocus pool word =
+    String.any (\key -> List.member key pool.focus) word
+
+
+olderKeys : PracticePool -> List Char
+olderKeys pool =
+    pool.known |> List.filter (\key -> not (List.member key pool.focus))
+
+
+withoutStarters : List Char -> List Char
+withoutStarters keys =
+    List.filter (\key -> key /= 'f' && key /= 'j') keys
+
+
+anchorFor : PracticePool -> Char -> Int -> Char
+anchorFor pool key variation =
     let
-        bank =
-            String.words "fj jf ff jj fff jjj fjf jfj dad add ask sad lad lads flask fall hall had glad glass half has dash ash jade lake safe sail deal sea feel field feed red fire ride rule fur rug true try tray tree day dry sky task stay take week wood world look owl quiet quest park paper keep quick zip wax cave vex voice zebra brave brown moon sun map jump name calm fly Pip Sunny Happy Hello Robot Rainbow Stars Type Learn 10 42 99 2026 go. ready! yes? hi, it's 1/2 (go) @home #1 end:"
+        sameHand =
+            olderKeys pool |> List.filter (\known -> isLeft known == isLeft key)
 
-        legal word =
-            String.all (\c -> String.contains (String.fromChar c) lesson.keys) word
+        recent =
+            case withoutStarters sameHand of
+                [] ->
+                    sameHand
 
-        words =
-            List.filter legal bank
+                others ->
+                    others
+
+        lowercase =
+            List.filter Char.isLower recent
+
+        candidates =
+            if List.isEmpty lowercase then
+                recent
+
+            else
+                lowercase
     in
-    if List.isEmpty words then
-        [ "fj", "jf" ]
-
-    else
-        words
+    candidates |> List.reverse |> itemAt variation |> Maybe.withDefault key
 
 
-cycleWords : List String -> Int -> Int -> String
-cycleWords words offset count =
-    List.range offset (offset + count - 1)
-        |> List.map (\index -> List.drop (modBy (max 1 (List.length words)) index) words |> List.head |> Maybe.withDefault "fj")
-        |> String.join " "
+coverageGroup : PracticePool -> Int -> Char -> String
+coverageGroup pool index key =
+    let
+        next =
+            itemAt (index + 1) pool.focus |> Maybe.withDefault key
+    in
+    String.fromList [ key, anchorFor pool key index, key, next, key ]
 
 
-newKeys : Lesson -> String
-newKeys lesson =
-    lesson.introduced |> String.toList |> List.map String.fromChar |> String.join " "
+coverage : PracticePool -> List String
+coverage pool =
+    List.indexedMap (coverageGroup pool) pool.focus
+
+
+focusDrill : PracticePool -> Char -> Int -> String
+focusDrill pool key variation =
+    let
+        anchor =
+            anchorFor pool key variation
+
+        neighbor =
+            itemAt variation pool.focus |> Maybe.withDefault key
+    in
+    String.fromList
+        (case modBy 4 variation of
+            0 ->
+                [ key, anchor, key ]
+
+            1 ->
+                [ anchor, key, key ]
+
+            2 ->
+                [ key, key, anchor ]
+
+            _ ->
+                [ key, neighbor, key ]
+        )
+
+
+reviewWord : PracticePool -> Int -> String
+reviewWord pool index =
+    let
+        words =
+            List.filter (not << containsFocus pool) pool.words
+
+        old =
+            olderKeys pool
+
+        reviewKeys =
+            withoutStarters old |> List.reverse
+    in
+    case itemAt index words of
+        Just word ->
+            word
+
+        Nothing ->
+            if List.isEmpty reviewKeys && not (List.isEmpty pool.focus) then
+                pool.focus |> itemAt index |> Maybe.map (\key -> focusDrill pool key index) |> Maybe.withDefault ""
+
+            else
+                let
+                    keys =
+                        if List.isEmpty reviewKeys then
+                            old
+
+                        else
+                            reviewKeys
+                in
+                List.range index (index + 2) |> List.filterMap (\position -> itemAt position keys) |> String.fromList
+
+
+focusWord : PracticePool -> Int -> String
+focusWord pool index =
+    case itemAt index pool.focus of
+        Nothing ->
+            reviewWord pool index
+
+        Just key ->
+            let
+                variation =
+                    index // max 1 (List.length pool.focus)
+
+                words =
+                    List.filter (String.contains (String.fromChar key)) pool.words
+            in
+            itemAt variation words |> Maybe.withDefault (focusDrill pool key variation)
+
+
+practice : PracticePool -> Int -> Int -> List String
+practice pool offset count =
+    List.range 0 (count - 1)
+        |> List.map
+            (\index ->
+                if modBy 4 index == 3 then
+                    reviewWord pool (offset + index // 4)
+
+                else
+                    focusWord pool (offset + index - index // 4)
+            )
 
 
 instructionStages : Lesson -> List ( String, String )
 instructionStages lesson =
     let
-        words =
-            availableWords lesson
+        pool =
+            poolFor lesson (always True)
+
+        previous =
+            get (max 1 (lesson.id - 1))
+
+        warmupKeys =
+            String.toList previous.keys |> List.filter (\key -> String.contains (String.fromChar key) "asdfghjkl;")
 
         warmup =
-            (get (max 1 (lesson.id - 1))).keys
-                |> String.toList
-                |> List.filter (\key -> String.contains (String.fromChar key) "asdfghjkl;")
-                |> List.map String.fromChar
-                |> String.join " "
+            warmupKeys |> List.map String.fromChar |> String.join " "
     in
-    [ ( "01 / Warm up", warmup ++ " " ++ warmup )
-    , ( "02 / New keys", newKeys lesson ++ " " ++ newKeys lesson )
-    , ( "03 / Word practice", cycleWords words (max 0 (List.length words - 10)) 10 )
+    [ ( "01 / Warm up", warmup )
+    , ( "02 / New keys", coverage pool |> String.join " " )
+    , ( "03 / Practice time", practice pool 0 12 |> String.join " " )
     ]
 
 
 prompt : Lesson -> Mode -> String
 prompt lesson mode =
     let
-        words =
-            availableWords lesson
+        pool =
+            poolFor lesson (always True)
 
-        practice offset count =
-            cycleWords words (max 0 (List.length words - offset)) count
-
-        handWords hand fallback =
-            words
-                |> List.filter (String.all (\key -> String.contains (String.fromChar (Char.toLower key)) hand))
-                |> List.reverse
-                |> List.take 6
-                |> (\found ->
-                        if List.isEmpty found then
-                            [ fallback ]
-
-                        else
-                            found
-                   )
+        normal offset count =
+            coverage pool ++ practice pool offset count |> String.join " "
 
         left =
-            handWords "qwertasdfgzxcvb12345!@#" "f"
+            poolFor lesson isLeft
 
         right =
-            handWords "yuiophjklnm67890;:',./?()" "j"
+            poolFor lesson (not << isLeft)
 
-        bubbles =
-            List.range 0 5 |> List.concatMap (\index -> [ cycleWords left index 1, cycleWords right index 1 ]) |> String.join " "
+        handWord hand index =
+            List.drop index (coverage hand) |> List.head |> Maybe.withDefault (focusWord hand index)
+
+        rounds =
+            max 6 (max (List.length left.focus) (List.length right.focus))
     in
     case mode of
         Instruction ->
             instructionStages lesson |> List.map Tuple.second |> String.join " "
 
         Bubbles ->
-            bubbles
+            List.range 0 (rounds - 1) |> List.concatMap (\index -> [ handWord left index, handWord right index ]) |> String.join " "
 
         Dig ->
-            newKeys lesson ++ " " ++ practice 10 12
+            normal 0 12
 
         Drone ->
-            newKeys lesson ++ " " ++ practice 16 16
+            normal 3 16
 
         Relay ->
-            newKeys lesson ++ " " ++ practice 14 14
+            normal 6 16
 
         Circuit ->
-            newKeys lesson ++ " " ++ practice 8 12
+            normal 9 12
 
         Challenge ->
-            newKeys lesson ++ " " ++ cycleWords words 0 6 ++ " " ++ practice 12 12
+            normal 12 20
 
 
 stageName : Lesson -> Int -> String

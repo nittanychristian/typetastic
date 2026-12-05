@@ -1,10 +1,12 @@
 module RulesTest exposing (tests)
 
+import Char
 import Curriculum exposing (Mode(..))
 import Expect
 import Json.Decode as Decode
 import Profile
 import Session
+import Set
 import Test exposing (..)
 
 
@@ -87,6 +89,88 @@ tests =
                     |> Expect.equal True
         , test "instruction stages change at actual drill boundaries" <|
             \_ ->
-                Expect.equal [ "01 / Warm up", "02 / New keys", "03 / Word practice" ]
-                    (List.map (Curriculum.stageName (Curriculum.get 1)) [ 0, 8, 16 ])
+                Expect.equal [ "01 / Warm up", "01 / Warm up", "02 / New keys", "02 / New keys", "03 / Practice time" ]
+                    (List.map (Curriculum.stageName (Curriculum.get 3)) [ 0, 7, 8, 19, 20 ])
+        , test "every exercise repeats every new key at least four times" <|
+            \_ ->
+                expectPrompts <|
+                    \lesson _ target ->
+                        String.toList lesson.introduced
+                            |> List.all (\key -> target |> String.toList |> List.filter ((==) key) |> List.length |> (<=) 4)
+        , test "new keys dominate practice with at most one review token in four" <|
+            \_ ->
+                expectPrompts <|
+                    \lesson mode target ->
+                        let
+                            tokens =
+                                String.words target
+
+                            focused =
+                                List.filter (String.any (\key -> String.contains (String.fromChar key) lesson.introduced)) tokens |> List.length
+
+                            minimum =
+                                if mode == Bubbles then
+                                    0.5
+
+                                else
+                                    0.75
+                        in
+                        mode == Instruction || toFloat focused / toFloat (List.length tokens) >= minimum
+        , test "later activities never fall back to F/J-only starter groups" <|
+            \_ ->
+                expectPrompts <|
+                    \lesson mode target ->
+                        lesson.id == 1 || mode == Instruction || not (List.any (String.all (\key -> key == 'f' || key == 'j')) (String.words target))
+        , test "S/L practice stays varied and focused across every game" <|
+            \_ ->
+                let
+                    lesson =
+                        Curriculum.get 3
+                in
+                Curriculum.modes
+                    |> List.filter ((/=) Instruction)
+                    |> List.filterMap
+                        (\mode ->
+                            let
+                                words =
+                                    Curriculum.prompt lesson mode |> String.words |> Set.fromList |> Set.toList
+                            in
+                            if List.length words >= 6 then
+                                Nothing
+
+                            else
+                                Just ( Curriculum.modeName mode, words )
+                        )
+                    |> Expect.equal []
+        , test "Bubble Pop always alternates left-only and right-only tokens" <|
+            \_ ->
+                Curriculum.all
+                    |> List.filter
+                        (\lesson ->
+                            Curriculum.prompt lesson Bubbles
+                                |> String.words
+                                |> List.indexedMap (\index word -> String.all (\key -> String.contains (String.fromChar (Char.toLower key)) "qwertasdfgzxcvb12345!@#" == (modBy 2 index == 0)) word)
+                                |> List.all identity
+                                |> not
+                        )
+                    |> List.map .title
+                    |> Expect.equal []
         ]
+
+
+expectPrompts : (Curriculum.Lesson -> Mode -> String -> Bool) -> Expect.Expectation
+expectPrompts check =
+    Curriculum.all
+        |> List.concatMap
+            (\lesson ->
+                Curriculum.modes
+                    |> List.filterMap
+                        (\mode ->
+                            if check lesson mode (Curriculum.prompt lesson mode) then
+                                Nothing
+
+                            else
+                                Just (lesson.title ++ " / " ++ Curriculum.modeName mode)
+                        )
+            )
+        |> Expect.equal []
